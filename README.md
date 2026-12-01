@@ -1,184 +1,454 @@
-# SubCat Hunter - Attack Surface & Hidden Login Hunter
+<div align="center">
 
-```text
-       /\_/\  
-      ( o.o )   S U B C A T   H U N T E R :: Passive Login Hunter & Deep Dig v3.0
-       > ^ <    [ Multi-Engine OSINT | Deep Dig | Passive + Active Enum ]
-      (_|_|_)   
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
+  <img src="assets/logo.png" alt="Arsène Finder logo" width="340">
+</picture>
 
-An interactive reconnaissance tool to discover hidden administrative interfaces, single sign-on (SSO) portals, staging environments, and corporate logins. Its core workflow is **passive** (no packets sent to the target). It also includes clearly labeled **active** modules (dictionary, permutation and fuzzing enumeration, wildcard DNS analysis, and TCP port scanning) for use when you are authorized to query the target directly.
+# Arsène Finder
 
-Everything runs from a numbered CLI menu, with no flags to remember. The prompts are in Spanish.
+**Passive Attack Surface & Hidden Login Hunter**
 
----
+![version](https://img.shields.io/badge/version-3.0-blue)
+![python](https://img.shields.io/badge/python-3.8%2B-brightgreen)
+![license](https://img.shields.io/badge/license-MIT-green)
+![dependencies](https://img.shields.io/badge/dependencies-none-lightgrey)
+![recon](https://img.shields.io/badge/recon-passive-purple)
 
-## Attribution & Relationship to Subcat
+[Features](#features) • [Installation](#installation) • [Quick Start](#quick-start) • [Menu](#main-menu-reference) • [Examples](#examples) • [Disclaimer](#disclaimer)
 
-> **Important Note**: **[Subcat](https://github.com/duty1g/subcat)** is an independent, standalone open-source project created by its respective authors.
->
-> This project is **not** the original Subcat repository. SubCat Hunter has its own passive engines and can additionally call the external `subcat` binary (if it is in your `PATH`) as one more source of subdomains in the full pipeline. It adds:
-> - A guided, numbered CLI menu.
-> - Apex/root scope detection.
-> - Passive DNS-over-HTTPS (DoH) infrastructure auditing (Deep Dig).
-> - Keyword classification and cloud-provider mapping for candidate login interfaces.
-> - Active enumeration, wildcard analysis, port scanning and consolidated reporting.
-
-All credit for the original Subcat tool belongs to its developers.
+</div>
 
 ---
 
-## Passive vs. Active
-
-| Options | Mode | Traffic |
-|---|---|---|
-| `1`, `2`, `3`, `4`, `5` | Passive | Queries to public third-party services and Cloudflare DoH. Nothing is sent to the target's own servers or nameservers. |
-| `9` (mode 1) | Passive | Certificate transparency logs and DoH probing. |
-| `6`, `8`, `9` (modes 2 and 3), `10` | **Active** | Direct DNS queries and/or TCP connections against the target and its resolvers. |
-
-### What "passive" means here
-
-1. No HTTP/HTTPS connections to the target domain or its IPs.
-2. No DNS queries to the target's authoritative nameservers.
-3. Intelligence comes from public Certificate Transparency logs, passive DNS databases and web scan archives.
-4. DNS lookups go through Cloudflare's public DoH resolver.
-
-The domain name you analyze is still sent to those third parties (RapidDNS, CertSpotter, HackerTarget, URLScan, crt.sh, AlienVault OTX and Cloudflare). Passive mode is suited to Attack Surface Management (ASM), shadow IT auditing and external risk assessments.
-
-> **Warning**: Options `6`, `8`, `9` (active modes) and `10` generate real, direct and potentially massive traffic. Use them only on domains you own or are explicitly authorized to test.
-
----
+Arsène Finder queries **6 public sources** in parallel to discover subdomains, flags likely **admin panels, SSO portals, VPN gateways and staging environments** with 39 built-in keywords, audits DNS over HTTPS and exports a consolidated report, all **without connecting directly to the target's servers**. Like the gentleman thief it is named after, it never knocks on the front door.
 
 ## Features
 
-### Passive
-- **Parallel multi-engine search** (`ThreadPoolExecutor`):
-  - **RapidDNS**, **CertSpotter (SSLMate)**, **HackerTarget**, **URLScan.io**, **crt.sh**, **AlienVault OTX**.
-  - Each engine fails silently on timeouts or rate limits, so one outage does not stop the scan.
-- **Deep Dig DNS audit** via DoH:
-  - Queries `NS`, `MX`, `A`, `AAAA`, `CNAME`, `TXT`, `SOA`, `CAA` and `_dmarc` records.
-  - Flags SPF records and TXT tokens for Google Workspace, Microsoft 365, Okta, Atlassian, DocuSign and Zoom.
-  - Warns when no public DMARC record exists.
-- **Keyword classification**: flags subdomains matching login and admin tags (`admin`, `sso`, `login`, `vpn`, `portal`, `identity`, `jenkins`, `grafana`, `dev`, `stage`, `qa`, ...). You can add your own keywords (option `5`). The root domain is excluded from matching, so a domain like `digital.com` does not match `git` on every host.
-- **Apex domain detection**: if you enter `stats.example.com`, the tool detects `example.com` (including multi-part TLDs such as `co.uk` or `com.mx`) and lets you scan the whole organization or only that host.
-- **Cloud provider resolution**: resolves CNAME and A records of flagged portals and tags Okta, AWS CloudFront, Azure, Cloudflare and Akamai.
+- **6 Passive Engines**: RapidDNS, CertSpotter, HackerTarget, URLScan, crt.sh and AlienVault OTX, queried in parallel
+- **Hidden Login Discovery**: 39 built-in keywords, extendable at runtime
+- **Deep Dig DNS Audit**: `NS`, `MX`, `A`, `AAAA`, `CNAME`, `TXT`, `SOA`, `CAA` and DMARC via DNS-over-HTTPS
+- **SaaS Fingerprinting**: spots markers for Google Workspace, Microsoft 365, Okta, Atlassian, Proofpoint and more
+- **DMARC Policy Highlighting**: color-coded `reject`, `quarantine` and `none`
+- **Cloud Mapping**: CNAME / IP resolution with Okta, AWS CloudFront, Azure, Cloudflare and Akamai tags
+- **Apex Domain Intelligence**: scan the whole organization or only the subdomain you entered
+- **Report Export**: plain-text report with DNS audit, candidates and all subdomains
+- **Interactive Menu**: no flags to memorize
+- **Zero Dependencies**: a single file using only the Python standard library
 
-### Active
-- **Active enumeration (option `6`)**:
-  - **Dictionary**: brute-forces subdomains with the built-in wordlist (several hundred entries) or your own file.
-  - **Permutations**: altdns-style mutation of known subdomains (label insertion, prefix/suffix with and without hyphen, numeric variations, environment-token swaps such as `dev` <-> `prod`). You can cap how many to test; the shortest are tried first.
-  - **Fuzzing**: templates with `FUZZ` (wordlist words) and `NUM` (0-99 and 00-09), e.g. `api-FUZZ`, `FUZZ.dev`, `app-NUM`.
-  - **Resolution engine**: uses the external [`dnsx`](https://github.com/projectdiscovery/dnsx) binary when available. If `dnsx` is missing, fails, or returns no output, the tool falls back to its own pure-Python UDP DNS resolver.
-  - **Wildcard filtering**: each zone is profiled with random-name lookups, and hits identical to the wildcard response are discarded.
-  - **Takeover hints**: a CNAME with no IP is flagged as a possible dangling record (GitHub Pages, Heroku, Netlify, Vercel, Fastly, Zendesk, Shopify, Azure App Service, AWS, etc.).
-- **Wildcard DNS enumeration (option `9`)**:
-  - Finds `*.zone` certificates in crt.sh and CertSpotter, and probes the apex, those zones and the parent zones of known subdomains.
-  - Modes: passive (DoH), active (direct DNS) or both. Active modes also brute-force inside each wildcard zone, filtering wildcard responses.
-- **TCP port scanning (option `10`)**:
-  - Targets: the domain only, the domain plus all discovered subdomains, or a manual host list.
-  - Ports: `top` (43 common ports), `full` (1-65535) or a custom list/range such as `22,80,8000-8100`.
-  - Engine: `nmap` if installed (SYN scan as root, connect scan otherwise, optional `-sV` service detection), or a built-in threaded TCP connect scanner.
-  - Hosts are grouped by IP so the same machine is never scanned twice.
-- **Full pipeline (option `8`)**: runs the external `subcat` binary (if present), the passive scan, Deep Dig, and dictionary, permutation and fuzzing enumeration non-interactively, then saves the report automatically. You must type the target domain to confirm authorization before it starts.
+<details>
+<summary><b>Terminal banner</b></summary>
 
-### General
-- **Consolidated report**: exports `<domain>_subcat_report.txt` with execution stats, subdomains, login candidates, DNS records, active findings, wildcard info and open ports.
-- **Dynamic session awareness**: greetings and report authorship use the active system user.
-- **Graceful interruption**: `Ctrl+C` during an active run keeps the partial results.
+```
+             ___________________
+            |   _____________   |
+            |  |             |  |         A R S È N E   F I N D E R
+            |  |_____________|  |         Passive Login Hunter & Deep Dig v3.0
+            |===================|
+        ____|___________________|____     >> Bonsoir, auditor. Hoy el botín son los subdominios. <<
+       (_____________________________)
+           .-'''''''''''''''''''-.        [ OSINT multi-fuente | Dig profundo | Cero tráfico al objetivo ]
+          /  .-----.       .-----.  \
+         |  /  ___  \_____/  ___  \  |    "Un ladrón de caballeros no deja huellas."
+         |  \ (_O_) /     \ (_O_) /  |
+          \  '-----'   ^   '-----'  /
+           '-.     ~~~~~~~~~~~    .-'
+              '-._____________.-'
+```
+
+</details>
+
+> **Language note:** the documentation is in English, while the interactive interface (menus, prompts and messages) is in Spanish. Every menu entry is translated in this README so you can follow along.
+
+> **History:** previously published as `subcat-hunter`. It does **not** use, wrap, bundle or depend on the Subcat tool; see [Engines](#engines-passive-sources).
 
 ---
 
-## Prerequisites
+## Table of Contents
+
+- [Zero-Traffic Philosophy](#zero-traffic-philosophy)
+- [Features](#features)
+- [Engines (Passive Sources)](#engines-passive-sources)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [Session Flow](#session-flow)
+- [Target Input and Scope Selection](#target-input-and-scope-selection)
+- [Main Menu Reference](#main-menu-reference)
+- [Deep Dig (DNS Audit)](#deep-dig-dns-audit)
+- [Keyword Classification](#keyword-classification)
+- [CNAME / IP Resolution and Cloud Detection](#cname--ip-resolution-and-cloud-detection)
+- [Report Export](#report-export)
+- [Examples](#examples)
+- [Terminal Behavior and Exit Codes](#terminal-behavior-and-exit-codes)
+- [Limitations and Troubleshooting](#limitations-and-troubleshooting)
+- [Defensive Applications](#defensive-applications)
+- [Disclaimer](#disclaimer)
+- [License](#license)
+
+---
+
+## Zero-Traffic Philosophy
+
+Unlike active scanners that flood targets with HTTP requests or DNS brute-force queries, Arsène Finder follows a strict **zero-contact model** towards the target:
+
+1. **No direct HTTP/HTTPS connections** to the target domain or its IP space.
+2. **No queries from your machine to the target's authoritative nameservers.**
+3. **Public data only.** Subdomains come from Certificate Transparency (CT) logs, passive DNS datasets and public web-scan archives.
+4. **DNS-over-HTTPS (DoH) through Cloudflare** (`cloudflare-dns.com`, i.e. `1.1.1.1`). All record lookups are sent to Cloudflare's public resolver over HTTPS.
+
+What this means in practice: your IP address only ever talks to the third-party services listed below and to Cloudflare. The target never sees your address. Note that Cloudflare's resolver performs recursive lookups on your behalf, so the target's authoritative servers may see a query coming from Cloudflare — never from you — exactly as they would for any ordinary visitor of the internet. The third-party sources may log your requests, as any web service does.
+
+---
+
+## Engines (Passive Sources)
+
+The engines are exactly these six public services. Arsène Finder queries their public endpoints directly; no external reconnaissance program needs to be installed.
+
+| # | Engine | What it provides | Endpoint used | Timeout |
+|---|--------|------------------|---------------|---------|
+| 1 | **RapidDNS** | Large passive DNS dataset | `rapiddns.io/subdomain/<domain>?full=1` (HTML, parsed with a regex) | 9 s |
+| 2 | **CertSpotter** (SSLMate) | Certificate Transparency issuances | `api.certspotter.com/v1/issuances` with `include_subdomains=true&expand=dns_names` | 9 s |
+| 3 | **HackerTarget** | Historical DNS host search | `api.hackertarget.com/hostsearch/?q=<domain>` (CSV lines) | 8 s |
+| 4 | **URLScan.io** | Public web-scan archive (up to 100 results) | `urlscan.io/api/v1/search/?q=domain:<domain>&size=100` | 9 s |
+| 5 | **crt.sh** | Sectigo CT log archive | `crt.sh/?q=%25.<domain>&output=json` | 10 s |
+| 6 | **AlienVault OTX** | Passive DNS indicator records | `otx.alienvault.com/api/v1/indicators/domain/<domain>/passive_dns` | 7 s |
+
+How the engines behave:
+
+- All six run **concurrently**; total time is roughly that of the slowest engine, not the sum.
+- Every result is **normalized**: wildcards (`*.`), protocols, paths and ports are stripped, and a name is kept only if it ends with `.<target>` and is longer than the target itself (so the apex domain is never listed as a subdomain).
+- Results from all engines are **merged and de-duplicated** into one set of unique subdomains.
+- An engine that times out, is rate-limited or is down is reported as `Sin resultados o temporalmente inaccesible` (no results or temporarily unreachable) and does not stop the others.
+
+> **Relationship to Subcat:** this tool does not call Subcat in any way and is not affiliated with its authors. Earlier versions of this README described it as a wrapper, which did not match the code. The only engines are the six sources above.
+
+---
+
+## Requirements
 
 - **Python 3.8+**
-- No external Python dependencies (standard library only).
-- **Optional external tools**:
-  - [`dnsx`](https://github.com/projectdiscovery/dnsx) for faster active resolution (options `6`, `8`, `9`):
-    ```bash
-    go install -v github.com/projectdiscovery/dnsx/cmd/dnsx@latest
-    ```
-  - [`subcat`](https://github.com/duty1g/subcat) as an extra source in the full pipeline (option `8`):
-    ```bash
-    go install github.com/duty1g/subcat/cmd/subcat@latest
-    ```
-  - [`nmap`](https://nmap.org/download) for port scanning with service detection (option `10`).
-
-Without any of them the tool still works: it uses its own DNS resolver and socket scanner and skips `subcat`.
+- Internet access to the six sources and to `cloudflare-dns.com`
+- No third-party Python packages (standard library only)
+- A terminal with ANSI color support (Linux, macOS, WSL, Windows Terminal, PowerShell; ANSI is auto-enabled on Windows)
 
 ---
 
 ## Installation
 
 ```bash
-git clone https://github.com/JosepJcr/subcat-hunter
-cd subcat-hunter
-chmod +x subcat-hunter.py
+git clone https://github.com/JosepJcr/arsene-finder
+cd arsene-finder
+chmod +x arsene-finder.py
 ```
 
 ---
 
-## Usage
+## Quick Start
 
 ```bash
-python3 subcat-hunter.py
+python3 arsene-finder.py
+# or, after chmod +x
+./arsene-finder.py
 ```
 
-Run the built-in self-tests (port parsing, local TCP scan, nmap parsing, keyword filter):
-
-```bash
-python3 subcat-hunter.py --selftest
-```
-
-### Workflow
-
-1. **Enter target**: e.g. `example.com` or `dev.example.com`.
-2. **Scope selection**: if you entered a subdomain, choose the whole organization (recommended) or just that host.
-3. **Menu option**:
-
-| Option | Description | Mode |
-|---|---|---|
-| `1` | Turbo multi-engine scan: passive subdomains and candidate logins | Passive |
-| `2` | Deep Dig DNS: infrastructure, SaaS tokens, SPF/DMARC (offers a follow-up subdomain scan) | Passive |
-| `3` | Full scan + Deep Dig | Passive |
-| `4` | Resolve CNAME/IP of the login candidates (maps them to cloud providers) | Passive |
-| `5` | View / add filter keywords | - |
-| `6` | Active enumeration: dictionary + permutations + fuzzing | **Active** |
-| `7` | Exit (goes through report export if there are unsaved results) | - |
-| `8` | **Full pipeline**: subcat + passive + Dig + active + automatic report | **Active** |
-| `9` | Wildcard DNS enumeration: certificates, probing and filtered brute force | Passive / **Active** |
-| `10` | TCP port scan: top / full / custom, domain and subdomains | **Active** |
-
-4. **Results and report**: candidate logins are listed, with an optional CNAME/IP resolution. You are then asked whether to export the report. Option `8` saves it automatically.
-
-Options `4`, `5` and `9` return to the menu. Options `1`, `2`, `3`, `6` and `10` run once and then move on to the results and export step.
+The tool is fully interactive: enter a target, pick a menu option, and follow the prompts.
 
 ---
 
-## Example Output
+## Session Flow
+
+```
+  Banner + greeting
+        │
+        ▼
+  Enter target domain ──► invalid? ──► exit (code 1)
+        │
+        ▼
+  Subdomain entered? ──► choose scope (apex vs. exact host)
+        │
+        ▼
+  ┌─────────────── Main menu (loop) ────────────────┐
+  │  1  Turbo scan ─────────────┐                   │
+  │  2  Deep Dig ──► scan too? ─┤ yes               │
+  │  3  Full scan + Deep Dig ───┤                   │
+  │  4  Resolve CNAME/IP ──► back to menu           │
+  │  5  Keywords ──────────► back to menu           │
+  │  6  Exit ──► program ends (no export)           │
+  └─────────────────────────────┼───────────────────┘
+                                ▼
+                 Candidate list (keyword matches)
+                                ▼
+              Resolve CNAME/IP of candidates? (s/n)
+                                ▼
+                    Export report? (s/n)
+```
+
+Options **1**, **3** and **2 → "yes"** end the menu loop and lead to the results screen. Options **4** and **5**, an invalid choice, and **2 → "no"** return to the menu.
+
+---
+
+## Target Input and Scope Selection
+
+**Prompt:** `Introduce el dominio a analizar` (enter the domain to analyze)
+
+The input is cleaned automatically, so all of these are accepted:
+
+| You type | Used as |
+|----------|---------|
+| `example.com` | `example.com` |
+| `HTTPS://Stats.Example.com:8443/login` | `stats.example.com` |
+| `  dev.example.co.uk ` | `dev.example.co.uk` |
+
+If the cleaned value is empty or contains no dot, the tool prints `Dominio no válido. Saliendo.` and exits with code `1`.
+
+### Apex detection
+
+If you enter a subdomain, Arsène Finder derives the apex (root) domain and asks which scope to use:
+
+```
+[i] Se ha introducido un subdominio: stats.example.com
+    Dominio raíz detectado: example.com
+
+¿Qué alcance prefieres analizar?
+  1. Dominio raíz completo 'example.com' (Recomendado: audita toda la organización)
+  2. Estrictamente el subdominio 'stats.example.com'
+
+Selecciona opción (1-2) [Por defecto: 1]:
+```
+
+| Choice | Result |
+|--------|--------|
+| `1` or Enter (or anything other than `2`) | Target becomes the **apex** — whole organization |
+| `2` | Target stays the **exact subdomain** — only hosts under it are reported |
+
+Apex detection understands multi-part public suffixes, so `shop.example.co.uk` resolves to `example.co.uk`, not `co.uk`. Built-in list:
+
+`co.uk`, `org.uk`, `gov.uk`, `ac.uk`, `com.es`, `nom.es`, `org.es`, `gob.es`, `edu.es`, `com.mx`, `org.mx`, `gob.mx`, `edu.mx`, `com.ar`, `org.ar`, `gov.ar`, `com.co`, `com.br`, `co.jp`, `com.au`, `com.pe`, `com.ve`, `com.uy`
+
+The chosen value is shown for the rest of the session in the menu header: `--- Objetivo fijado: <target> ---`.
+
+---
+
+## Main Menu Reference
+
+```
+--- Objetivo fijado: example.com ---
+  1. Escaneo Turbo Multi-Fuente (Encontrar logins y paneles pasivos)
+  2. Dig Profundo DNS (Auditoría DNS, SaaS Cloud, SPF/DMARC)
+  3. Escaneo Completo + Dig Profundo (Búsqueda + Auditoría total)
+  4. Resolver CNAME e IPs de los logins encontrados (Descubrir Okta, AWS, etc.)
+  5. Ver / Añadir palabras clave de filtrado
+  6. Salir
+```
+
+| Option | English meaning | What it does | After it finishes |
+|--------|-----------------|--------------|-------------------|
+| **1** | Turbo Multi-Source Scan | Runs the 6 engines in parallel, merges results, filters by keywords. | Goes to the results screen. |
+| **2** | Deep Dig DNS | Runs the full DoH DNS audit. Then asks `¿Deseas buscar también subdominios y logins ahora? (s/n)`. | `s`/`si`/`sí`/`y`/`yes` → runs the scan and goes to results. Anything else → back to the menu. |
+| **3** | Full Scan + Deep Dig | Runs Deep Dig first, then the multi-source scan, then keyword filtering. | Goes to the results screen. |
+| **4** | Resolve CNAME / IPs | Resolves CNAME and A records of the candidate logins and tags the cloud provider. If no candidates exist yet, it **first runs the passive scan** (`Ejecutando primero la búsqueda pasiva...`). | Back to the menu. |
+| **5** | View / Add keywords | Prints the active keyword list and lets you append more (comma-separated, Enter keeps the list). | Back to the menu. |
+| **6** | Exit | Prints `Operación finalizada. Au revoir.` and quits immediately. | Program ends — **nothing is exported**. |
+
+Any other input prints `Opción inválida. Elige un número del 1 al 6.` and redisplays the menu.
+
+Practical notes:
+
+- Because option 1/3/2→yes ends the menu loop, **adjust keywords (option 5) before scanning**. Keywords are applied at scan time; they are not re-applied to results already collected.
+- Using **option 4 first** is a handy shortcut when you only want the cloud map: it scans, resolves, and returns you to the menu. Choose option 1 or 3 afterwards if you also want the results screen and the export prompt.
+- The export prompt is only reached through the results screen, so a Deep Dig-only session (option 2 → `n`) cannot be exported on its own; answer `s` to the scan question, or run option 3, to get a full report.
+
+### Results screen
+
+After a scan, if any subdomains were found, the tool prints:
+
+```
+================================================================
+ SUBDOMINIOS CANDIDATOS A PANELES / LOGINS (8)
+================================================================
+  [!] login.example.com                    [tag: login]
+  ...
+```
+
+If no hostname matches a keyword it says `(No se encontraron coincidencias con las palabras clave de acceso)`. When there is at least one candidate it asks:
+
+`¿Deseas resolver CNAME/IP de estos N accesos para ver qué nubes usan? (s/n)`
+
+Finally, always:
+
+`¿Deseas exportar el reporte consolidado a un archivo? (s/n)`
+
+Accepted "yes" answers everywhere: `s`, `si`, `sí`, `y`, `yes` (case-insensitive). Any other answer counts as "no".
+
+---
+
+## Deep Dig (DNS Audit)
+
+Deep Dig (`Dig Profundo`) audits the DNS footprint of the target through Cloudflare's DoH endpoint, with a 5-second timeout per query.
+
+### Records queried
+
+| Record | Why it matters |
+|--------|----------------|
+| `NS` | Authoritative nameservers — reveals DNS provider (Route 53, Cloudflare, Azure DNS...). |
+| `MX` | Mail exchangers — reveals mail platform (Google Workspace, Microsoft 365, Proofpoint...). |
+| `A` | IPv4 addresses of the apex. |
+| `AAAA` | IPv6 addresses of the apex. |
+| `CNAME` | Alias at the queried name, if any. |
+| `TXT` | SPF and third-party domain-verification tokens. |
+| `SOA` | Zone authority and serial. |
+| `CAA` | Which certificate authorities may issue certificates. |
+| `_dmarc.<domain>` (`TXT`) | DMARC policy for the domain. |
+
+Types with no answer are shown as `(No configurado o privado)`. Note that a network failure is displayed the same way as an empty record, so an unexpectedly empty result is worth re-running.
+
+### SaaS fingerprinting
+
+Each returned record is scanned for known markers. The **first match wins**, in this order:
+
+| Marker in record (case-insensitive) | Tag shown |
+|-------------------------------------|-----------|
+| `v=spf1` | `[SPF / Entrega de correo]` (SPF / mail delivery) |
+| `docusign` | `[DocuSign Cloud]` |
+| `google` | `[Google Workspace / Cloud]` |
+| `ms=` or `office` | `[Microsoft 365 / Azure]` |
+| `atlassian` | `[Atlassian / Jira]` |
+| `okta` | `[Okta Identity SSO]` |
+| `zoom` | `[Zoom Enterprise]` |
+| `proofpoint` | `[Proofpoint]` |
+| `zendesk` | `[Zendesk]` |
+
+### DMARC policy
+
+The `_dmarc` record is printed with `[Configurado]` plus a colored policy tag taken from the `p=` value:
+
+| Policy | Meaning | Color |
+|--------|---------|-------|
+| `p=reject` | Spoofed mail is rejected | Green |
+| `p=quarantine` | Spoofed mail goes to spam | Yellow |
+| `p=none` | Monitoring only, no enforcement | Red |
+
+If no record exists: `[!] No se detectó registro DMARC público`.
+
+---
+
+## Keyword Classification
+
+Every discovered hostname is checked against a keyword list to flag likely logins, admin panels and sensitive environments.
+
+### Built-in keywords (39)
+
+```
+admin, login, portal, auth, sso, panel, access, vpn, gateway, dashboard,
+intranet, corp, internal, dev, stage, staging, test, qa, cpanel, webmail,
+secure, remote, idp, saml, oauth, identity, keycloak, okta, manage, control,
+jira, confluence, jenkins, grafana, kibana, vault, git, gitlab, api-dev
+```
+
+### Matching rules
+
+1. The **first label** (prefix) of the hostname is checked first — e.g. `admin` in `admin-portal.example.com`.
+2. If nothing matches, the **full hostname** is checked.
+3. Matching is a **case-insensitive substring** test, and the tag shown is the **first keyword in list order** that matches.
+
+Because matching is by substring, short keywords can produce false positives (e.g. `git` in `digital`, `dev` in `device`, `test` in `latest`). Treat the output as candidates to review, not confirmed findings.
+
+### Adding your own keywords (option 5)
+
+```
+Palabras clave configuradas (39):
+admin, login, portal, ...
+
+Introduce nuevas palabras separadas por comas (o Enter para mantener): payroll, SAP , citrix
+[+] Palabras clave actualizadas.
+```
+
+- Input is split on commas, trimmed and lower-cased.
+- Duplicates and empty entries are ignored.
+- New words are appended **after** the defaults, so a default keyword wins when both match.
+- Changes live **only for the current session**; they are not saved to disk.
+
+---
+
+## CNAME / IP Resolution and Cloud Detection
+
+For each candidate login the tool queries `CNAME` and `A` through DoH (4-second timeout) and prints the result next to the matched tag:
+
+```
+  [*] login.example.com                [login]: CNAME -> example.okta.com [OKTA SSO] | IP -> 104.18.12.5, 104.18.13.5
+```
+
+- Every CNAME in the answer is listed (trailing dot removed).
+- Up to **2 IP addresses** are shown; entries that are CNAME-chain names (ending in `.`) are filtered out.
+- Hosts without a public answer show `(Sin resolución pública directa)`.
+
+### Cloud provider tags
+
+The CNAME target is matched against these markers:
+
+| Marker in CNAME | Tag |
+|-----------------|-----|
+| `okta` | `[OKTA SSO]` |
+| `cloudfront` or `aws` | `[AWS CloudFront]` |
+| `azure` or `trafficmanager` | `[Azure]` |
+| `cloudflare` | `[Cloudflare]` |
+| `akamai` or `edgekey` | `[Akamai Edge]` |
+
+This can be launched from menu option **4** at any time, or from the results screen after a scan.
+
+---
+
+## Report Export
+
+When you answer yes to `¿Deseas exportar el reporte consolidado a un archivo? (s/n)`, a UTF-8 text file is written to the **current working directory**:
+
+```
+<target>_arsene_report.txt
+```
+
+Structure:
+
+```
+============================================================
+ ARSÈNE FINDER - PASSIVE RECON & DEEP DIG REPORT: example.com
+ Auditor: josep | Fecha: 2026-12-01 18:30:16
+============================================================
+
+[+] AUDITORÍA DNS PROFUNDA (DoH):          <- only if Deep Dig was run
+  [A]:
+    -> 93.184.216.34
+  [TXT]:
+    -> v=spf1 include:_spf.google.com ~all
+  ...
+
+[+] CANDIDATOS A PANELES / LOGINS / INTERFACES (8):
+  - login.example.com (tag: login)
+  ...
+
+[+] TODOS LOS SUBDOMINIOS DESCUBIERTOS (147):
+  - api.example.com
+  ...
+```
+
+- Only record types that returned data are written in the DNS section.
+- The auditor name is the current system user (`USER` / `USERNAME` / `getpass`, falling back to `auditor`).
+- An existing file with the same name is overwritten.
+
+---
+
+## Examples
+
+> The interface text is Spanish; English glosses are given in comments.
+
+### 1. Quick passive scan of an organization
 
 ```text
-       /\_/\  
-      ( o.o )   S U B C A T :: Passive Login Hunter & Deep Dig v3.0
-       > ^ <    >> Hello, auditor! Passive reconnaissance & deep audit <<
-      (_|_|_)   [ Multi-Engine OSINT | Deep Dig | Passive + Active Enum ]
-
-  [+] Hello, auditor! Session initialized. Ready to audit.
-
-Introduce el dominio a analizar: example.com
+$ python3 arsene-finder.py
+Introduce el dominio a analizar (ej: stats.wnba.com o ejemplo.com): example.com
 
 --- Objetivo fijado: example.com ---
- 1. Escaneo Turbo Multi-Fuente (Encontrar logins y paneles pasivos)
- 2. Dig Profundo DNS (Auditoria DNS, SaaS Cloud, SPF/DMARC)
- 3. Escaneo Completo + Dig Profundo (Busqueda + Auditoria total)
- 4. Resolver CNAME e IPs de los logins encontrados (Descubrir Okta, AWS, etc.)
- 5. Ver / Añadir palabras clave de filtrado
- 6. Enumeracion ACTIVA (Diccionario + Permutaciones + Fuzzing)
- 7. Salir
- 8. PIPELINE COMPLETO (subcat + pasivo + Dig + activa + informe automatico)
- 9. Enumeracion WILDCARD (pasiva o activa: certificados *., sondeo y bruteforce filtrado)
- 10. Escaneo de PUERTOS (top / completo / especifico, dominio y subdominios)
-
-Selecciona una opcion (1-10): 1
+Selecciona una opción (1-6): 1
 
 [*] Iniciando consultas pasivas en paralelo (Zero-Traffic)...
   [+] URLScan      :  13 subdominios
@@ -186,52 +456,153 @@ Selecciona una opcion (1-10): 1
   [+] CertSpotter  :  34 subdominios
   [+] RapidDNS     :  85 subdominios
   [+] crt.sh       :  99 subdominios
-[OK] Escaneo completado en 6.42s | Total unicos: 147
+  [-] AlienVault   : Sin resultados o temporalmente inaccesible
+[OK] Escaneo completado en 6.42s | Total únicos: 147
 
 ================================================================
- SUBDOMINIOS CANDIDATOS A PANELES / LOGINS (8)
+ SUBDOMINIOS CANDIDATOS A PANELES / LOGINS (4)
 ================================================================
-  [!] login.example.com                    [tag: login]
-  [!] identity.example.com                 [tag: identity]
-  [!] vpn-gateway.example.com              [tag: vpn]
   [!] admin-portal.example.com             [tag: admin]
-  [!] auth-sso.example.com                 [tag: sso]
-  [!] dev.stats.example.com                [tag: dev]
-  [!] securemail.example.com               [tag: secure]
-  [!] staging.example.com                  [tag: staging]
+  [!] auth-sso.example.com                 [tag: auth]
+  [!] login.example.com                    [tag: login]
+  [!] vpn-gateway.example.com              [tag: vpn]
+
+¿Deseas resolver CNAME/IP de estos 4 accesos para ver qué nubes usan? (s/n): n
+¿Deseas exportar el reporte consolidado a un archivo? (s/n): n
+```
+
+### 2. Entering a subdomain — choosing the scope
+
+```text
+Introduce el dominio a analizar: https://dev.stats.example.com/
+
+[i] Se ha introducido un subdominio: dev.stats.example.com
+    Dominio raíz detectado: example.com
+
+¿Qué alcance prefieres analizar?
+  1. Dominio raíz completo 'example.com' (Recomendado: audita toda la organización)
+  2. Estrictamente el subdominio 'dev.stats.example.com'
+
+Selecciona opción (1-2) [Por defecto: 1]: 2
+--- Objetivo fijado: dev.stats.example.com ---
+```
+
+### 3. Deep Dig only, then decide on the scan
+
+```text
+Selecciona una opción (1-6): 2
+
+============================================================
+ DIG PROFUNDO: AUDITORÍA DE INFRAESTRUCTURA DNS (example.com)
+============================================================
+
+[+] Registros [MX] (2):
+  1 aspmx.l.google.com. 
+  5 alt1.aspmx.l.google.com.
+
+[+] Registros [TXT] (3):
+  v=spf1 include:_spf.google.com ~all [SPF / Entrega de correo]
+  google-site-verification=abc123 [Google Workspace / Cloud]
+  atlassian-domain-verification=xyz [Atlassian / Jira]
+
+[+] Política de seguridad DMARC (_dmarc.example.com):
+  v=DMARC1; p=reject; rua=mailto:dmarc@example.com [Configurado] [p=reject]
+
+¿Deseas buscar también subdominios y logins ahora? (s/n): n     # back to the menu
+```
+
+### 4. Full operation: Deep Dig + scan + cloud map + report
+
+```text
+Selecciona una opción (1-6): 3
+  ... Deep Dig output ...
+  ... engine progress ...
+
+¿Deseas resolver CNAME/IP de estos 8 accesos para ver qué nubes usan? (s/n): s
+
+[*] Resolviendo CNAME e IPs activas para 8 candidatos (vía DoH)...
+----------------------------------------------------------------
+  [*] login.example.com        [login]: CNAME -> example.okta.com [OKTA SSO] | IP -> 104.18.12.5
+  [*] vpn.example.com          [vpn]:   CNAME -> d1.cloudfront.net [AWS CloudFront] | IP -> 18.66.1.10
+  [*] auth.example.com         [auth]:  (Sin resolución pública directa)
+
+¿Deseas exportar el reporte consolidado a un archivo? (s/n): s
+[+] Reporte completo guardado con éxito en: example.com_arsene_report.txt
+```
+
+### 5. Cloud map first (option 4 shortcut)
+
+```text
+Selecciona una opción (1-6): 4
+[i] Ejecutando primero la búsqueda pasiva para obtener candidatos...
+  ... engine progress ...
+[*] Resolviendo CNAME e IPs activas para 8 candidatos (vía DoH)...
+  ... resolution results ...
+
+--- Objetivo fijado: example.com ---     # back at the menu
+```
+
+### 6. Adding custom keywords before scanning
+
+```text
+Selecciona una opción (1-6): 5
+
+Palabras clave configuradas (39):
+admin, login, portal, ...
+
+Introduce nuevas palabras separadas por comas (o Enter para mantener): payroll, citrix, SAP
+[+] Palabras clave actualizadas.
+
+--- Objetivo fijado: example.com ---
+Selecciona una opción (1-6): 1       # the scan now also flags payroll / citrix / sap
+```
+
+### 7. Exiting without exporting
+
+```text
+Selecciona una opción (1-6): 6
+Operación finalizada. Au revoir.
 ```
 
 ---
 
-## Report Contents
+## Terminal Behavior and Exit Codes
 
-The exported `<domain>_subcat_report.txt` can include:
+| Situation | Exit code |
+|-----------|-----------|
+| Normal completion (after the export prompt) | `0` |
+| Menu option `6` | `0` |
+| Invalid / empty target domain | `1` |
+| `Ctrl+C` or end of input (`Ctrl+D`) | `130` (prints `Operación cancelada por el usuario`) |
 
-- Execution summary per technique (engine, candidates, hits, wildcard-filtered, time)
-- Subdomains found by the external `subcat` tool
-- Deep DNS audit records
-- Login/panel/interface candidates with their matched tag
-- Active enumeration results grouped by technique (Dictionary, Permutations, Fuzzing, Wildcard), with IPs and CNAMEs
-- Wildcard DNS findings (certificate zones and active wildcards)
-- Open ports and detected services per IP
-- Full list of discovered subdomains
+On startup the tool switches stdout to UTF-8 (for accents and `È`) and enables ANSI escape processing on Windows consoles.
+
+---
+
+## Limitations and Troubleshooting
+
+- **Free-tier limits:** the sources are public and may rate-limit or throttle. HackerTarget and AlienVault are the most likely to return nothing under heavy use. Wait and retry.
+- **crt.sh slowness:** it is often overloaded; the 10-second timeout means it may occasionally contribute nothing.
+- **Passive means incomplete:** only names that appeared in CT logs, passive DNS or scan archives are found. Internal-only or never-certified hosts will not show up.
+- **Candidates are leads, not findings:** keyword matching is substring-based and a hostname alone does not prove a login exists. Verify through authorized means.
+- **Empty DNS records can be network errors:** the Deep Dig output does not distinguish "no such record" from "query failed".
+- **Corporate proxies / blocked DoH:** if `cloudflare-dns.com` is blocked, Deep Dig and CNAME resolution return empty results.
 
 ---
 
 ## Defensive Applications
 
-- **Shadow IT discovery**: finds forgotten staging or pre-production hosts (`stage-admin`, `dev-login`) exposed to the internet.
-- **Credential surface management**: maps public authentication gateways (Okta, Azure AD, custom login forms).
-- **Subdomain takeover detection**: spots dangling CNAMEs pointing to third-party services.
-- **Certificate hygiene**: reviews wildcard and per-host certificates in public CT logs.
-- **DNS & mail security verification**: checks SPF, DMARC policy and third-party SaaS verification footprints.
-- **Exposure checks**: identifies unexpectedly open services on discovered hosts.
+- **Shadow IT discovery** — find abandoned staging or pre-production hosts (`stage-admin`, `dev-login`) exposed to the internet.
+- **Credential surface management** — map public-facing authentication gateways (Okta, Azure AD, custom login forms) before adversaries do.
+- **Certificate hygiene** — see which hostnames appear in public CT logs for your own domains.
+- **Mail security verification** — review SPF presence, DMARC enforcement level (`p=reject` vs `p=none`) and the SaaS verification footprint left in TXT records.
+- **Attack Surface Management (ASM)** — a quiet, zero-contact first pass for external risk assessments.
 
 ---
 
 ## Disclaimer
 
-This software is intended for authorized security auditing, defensive asset management, and educational purposes. The passive options only use publicly available data sources. The active options (`6`, `8`, `9` in active modes, and `10`) interact directly with the target's infrastructure and with DNS resolvers, and may be illegal or violate policies if used without written authorization. You are solely responsible for how you use this tool.
+This software is intended for authorized security auditing, defensive asset management and educational purposes. It gathers publicly available data and does not interact directly with the target infrastructure, but you remain responsible for complying with applicable laws, the terms of service of each data source, and your organization's security policies.
 
 ---
 
