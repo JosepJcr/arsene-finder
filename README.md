@@ -36,27 +36,22 @@ Arsène Finder queries **6 public sources** in parallel to discover subdomains, 
 - **Interactive Menu**: no flags to memorize
 - **Zero Dependencies**: a single file using only the Python standard library
 
-<details>
-<summary><b>Terminal banner</b></summary>
+## Terminal Banner
 
-```
-             ___________________
-            |   _____________   |
-            |  |             |  |         A R S È N E   F I N D E R
-            |  |_____________|  |         Passive Login Hunter & Deep Dig v3.0
-            |===================|
-        ____|___________________|____     >> Bonsoir, auditor. Hoy el botín son los subdominios. <<
-       (_____________________________)
-           .-'''''''''''''''''''-.        [ OSINT multi-fuente | Dig profundo | Cero tráfico al objetivo ]
-          /  .-----.       .-----.  \
-         |  /  ___  \_____/  ___  \  |    "Un ladrón de caballeros no deja huellas."
-         |  \ (_O_) /     \ (_O_) /  |
-          \  '-----'   ^   '-----'  /
-           '-.     ~~~~~~~~~~~    .-'
-              '-._____________.-'
-```
+<p align="center">
+  <img src="assets/banner.png" alt="Arsène Finder terminal banner: the logo drawn in Braille characters next to a gold ARSÈNE wordmark" width="100%">
+</p>
 
-</details>
+The banner adapts to your terminal:
+
+| Terminal | Banner shown |
+|----------|--------------|
+| 104 columns or wider | Emblem and wordmark side by side |
+| 66 to 103 columns | Emblem stacked above the wordmark |
+| 54 to 65 columns | Wordmark and info only |
+| Under 54 columns, classic Windows console, or `ARSENE_ASCII=1` | Plain ASCII fallback (a one-line title below 62 columns) |
+
+To force the ASCII version: `ARSENE_ASCII=1 python3 arsene-finder.py` (in PowerShell: `$env:ARSENE_ASCII=1`).
 
 > **Language note:** the documentation is in English, while the interactive interface (menus, prompts and messages) is in Spanish. Every menu entry is translated in this README so you can follow along.
 

@@ -15,6 +15,7 @@ import concurrent.futures
 import json
 import os
 import re
+import shutil
 import sys
 import time
 import urllib.parse
@@ -60,45 +61,128 @@ def get_current_user() -> str:
     return user
 
 
-# --- Arte ASCII: sombrero de copa y antifaz de Arsène -------------------------
-# Marcador provisional: se sustituirá por el diseño final del logo.
-HAT_ART = [
-    r"             ___________________",
-    r"            |   _____________   |",
-    r"            |  |             |  |",
-    r"            |  |_____________|  |",
-    r"            |===================|",
-    r"        ____|___________________|____",
-    r"       (_____________________________)",
-    r"           .-'''''''''''''''''''-.",
-    r"          /  .-----.       .-----.  \ ",
-    r"         |  /  ___  \_____/  ___  \  |",
-    r"         |  \ (_O_) /     \ (_O_) /  |",
-    r"          \  '-----'   ^   '-----'  /",
-    r"           '-.     ~~~~~~~~~~~    .-'",
-    r"              '-._____________.-'",
+# --- Banner: emblema y rótulo de Arsène ---------------------------------------
+# Emblema generado a partir del logo (caracteres Braille: 2x4 puntos por celda).
+EMBLEM_ART = [
+    "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣴⣾⣿⣿⣿⣷⣶⣤⣄⣀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀",
+    "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣀⣠⣤⣿⣿⣿⣿⣿⣿⣿⣿⣿⡟⠿⣶⣤⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀",
+    "⠀⠀⠀⠀⠀⠀⠀⠀⠀⣀⣴⣾⠿⠟⢋⡉⣿⣿⣿⣿⣿⣿⣿⣿⣿⠇⠀⣸⣿⣿⣦⣀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀",
+    "⠀⠀⠀⠀⠀⠀⢀⣴⣾⠟⢋⣤⠶⠟⠋⢱⣿⣿⣿⣿⣿⣿⣿⣿⡟⠀⢰⣿⣿⣿⠟⠻⣷⣦⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀",
+    "⠀⠀⠀⠀⢀⣴⡿⠋⣡⡾⠋⠁⣀⣀⣤⣾⣿⣿⣿⣿⣿⣿⣿⣿⠁⢀⣿⣿⣿⠃⠙⢷⣄⠙⢿⣦⡀⠀⠀⠀⠀⠀⠀⠀",
+    "⠀⠀⠀⣠⣾⠟⣠⡾⠁⡀⣴⣿⣿⣿⣿⣿⣿⣿⣷⣮⣝⠻⢿⡇⠀⣸⣿⣿⠇⠀⠀⠀⠉⢷⣄⠻⣷⣄⠀⠀⠀⠀⠀⠀",
+    "⠀⠀⣰⣿⠃⣼⠋⠀⠀⢿⣿⣿⣿⣿⣟⣛⡛⢿⣿⣿⣿⣿⣦⡙⢷⣿⣿⡿⠀⠀⠀⠀⠀⠀⠹⣧⠘⣿⣆⠀⠀⠀⠀⠀",
+    "⠀⢰⣿⠃⣼⠃⠀⠀⠀⠀⣩⣿⣿⣟⣭⣭⣙⢷⣿⣿⠿⠿⣿⣿⣶⣝⠻⣧⡀⠀⠀⠀⠀⠀⠀⠘⣧⠘⣿⡆⠀⠀⠀⠀",
+    "⢀⣿⠇⣸⠇⠀⠀⠀⠀⢸⢻⣿⣿⣿⠋⣽⢿⣿⡏⠀⠀⠰⣶⣿⣿⣿⣷⣮⣛⣷⣄⠀⢀⡀⠀⠀⢹⣇⢸⣿⡀⠀⠀⠀",
+    "⢸⣿⢀⡟⠀⠀⠀⠀⠀⠀⠈⢿⣿⣿⣧⡈⠀⠙⠓⠀⠀⠀⠻⠿⠟⠛⣿⡿⠈⢿⣶⡶⣤⠘⢦⣀⠀⣿⡀⣿⡇⠀⠀⠀",
+    "⣿⡇⢸⡇⠀⠀⠀⠀⠀⠀⠐⢚⣿⣿⡏⠉⡇⠀⠀⠀⠀⠀⠀⠀⠠⣄⡨⠀⠀⠈⢻⣿⠃⡔⢁⠌⠱⠾⡇⢹⣷⠀⠀⠀",
+    "⣿⡇⢸⡇⠀⠀⠀⠀⠀⣤⣄⣉⠻⢏⡀⠀⠳⣄⠀⠀⠀⠀⠐⠲⢤⠇⠀⠀⠀⠀⠈⣿⣠⠀⠆⣠⡶⢀⡇⢸⣿⠀⠀⠀",
+    "⢿⣧⢸⡇⠀⠀⠀⠀⠀⣿⣿⣿⣿⣶⣌⠑⠢⢽⣷⣦⣀⠀⠀⠘⠃⠀⠀⠀⠀⠀⠀⢻⣿⣾⠿⠃⠀⢸⡇⣼⡟⠀⠀⠀",
+    "⢸⣿⡀⣷⠀⠀⠀⠀⢀⣿⣿⣿⣿⣿⣿⣿⣦⠀⠈⠻⣿⣿⠶⠞⠀⠀⠀⠀⠀⠀⠀⠈⢻⣇⠀⠀⢀⣿⢀⣿⡇⠀⠀⠀",
+    "⠀⢿⣧⠸⣇⠀⠀⠴⠛⠛⠛⠛⠻⠿⢿⣿⣿⣷⡄⠀⣾⣿⣧⣴⣶⡆⠀⠀⠀⠀⠀⠀⢘⣿⡓⠂⠠⣇⣼⡿⠀⠀⠀⠀",
+    "⠀⠈⣿⣇⠹⣶⣾⣿⣿⣿⣿⣿⣿⣷⣶⣬⣝⣿⣿⡌⢿⣿⠿⣿⣿⣇⡀⠀⠀⠀⠀⠀⠸⠉⠛⠓⠞⣿⣿⠃⠀⠀⠀⠀",
+    "⠀⠀⠈⢿⣧⡘⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣻⢿⣿⣿⣌⠁⠀⠈⢿⣿⣿⣦⣄⠀⠀⠀⢰⣆⠀⢀⣼⡿⠃⠀⠀⠀⠀⠀",
+    "⠀⠀⠀⠈⠻⣷⣄⠻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⣍⠻⣿⣷⡄⠀⠈⣿⣿⣷⣄⡀⠀⠀⣾⠟⣱⣾⣿⠁⠀⠀⠀⠀⠀⠀",
+    "⠀⠀⠀⠀⠀⠙⢿⣷⣄⡙⠿⣿⣿⣿⣿⣿⣿⣿⣿⣷⣜⢿⣿⣦⠀⠘⣿⣿⣿⣿⡷⠈⣡⣾⣿⣯⡉⠳⣄⠀⠀⠀⠀⠀",
+    "⠀⠀⠀⠀⠀⠀⠀⠈⠻⢿⣶⣬⣙⠛⠿⢿⣿⠟⣩⣤⣶⣤⣍⠻⣧⠀⠻⠛⢋⣡⣶⣿⠟⠛⢿⣿⣿⣦⡈⠳⣄⠀⠀⠀",
+    "⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣉⣛⣿⣿⣶⣶⡄⣼⣿⡟⠉⢹⣿⣧⢠⣴⣶⣿⣿⣛⣉⠀⠀⠀⠀⠙⢿⣿⣿⣦⡌⠳⣤⠀",
+    "⠀⠀⠀⠀⠠⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢿⡇⢿⣿⡟⠀⢻⣿⣿⢠⣿⠭⠭⠭⠭⠭⠤⠤⠤⠤⠤⠄⠙⢿⣿⣿⣷⣼⣷",
+    "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠛⠛⠛⠛⠛⠛⠓⠈⠻⣷⠶⠾⠟⠁⠚⠛⠒⠒⠒⠒⠒⠀⠀⠀⠀⠀⠀⠀⠀⠙⠿⣿⡿⠋",
 ]
-HAT_ROWS = 7  # filas superiores (sombrero) frente a las del antifaz
-ART_WIDTH = 42
+
+WORDMARK = [
+    "                          ██╗",
+    "                           ╚██╗",
+    " █████╗ ██████╗ ███████╗███████╗███╗   ██╗███████╗",
+    "██╔══██╗██╔══██╗██╔════╝██╔════╝████╗  ██║██╔════╝",
+    "███████║██████╔╝███████╗█████╗  ██╔██╗ ██║█████╗",
+    "██╔══██║██╔══██╗╚════██║██╔══╝  ██║╚██╗██║██╔══╝",
+    "██║  ██║██║  ██║███████║███████╗██║ ╚████║███████╗",
+    "╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚══════╝╚═╝  ╚═══╝╚══════╝",
+]
+
+# Versión de reserva en ASCII puro para consolas sin soporte Unicode
+ASCII_ART = [
+    r"          _______",
+    r"         |     | |         _                           ",
+    r"         |     | |        / \   _ __ ___  ___ _ __   ___ ",
+    r"        _|_____|_|_      / _ \ | '__/ __|/ _ \ '_ \ / _ \ ",
+    r"       (___________)    / ___ \| |  \__ \  __/ | | |  __/",
+    r"          (o)-(o)      /_/   \_\_|  |___/\___|_| |_|\___|",
+    r"            \_/                        F  I  N  D  E  R",
+]
+
+# Degradado dorado (paleta de 256 colores) para el rótulo
+GOLD = [230, 230, 229, 222, 220, 214, 178, 136]
+EMBLEM_WIDTH = 44
+GAP = "    "
 
 
-def get_banner(username: str) -> str:
-    """Genera la cabecera con el sombrero y el antifaz y un saludo al usuario."""
-    side = {
-        2: f"{BOLD}{MAGENTA}A R S È N E   F I N D E R{RESET}",
-        3: f"{YELLOW}{APP_TAGLINE} v{APP_VERSION}{RESET}",
-        5: f"{GREEN}>> Bonsoir, {BOLD}{MAGENTA}{username}{RESET}{GREEN}. "
-           f"Hoy el botín son los subdominios. <<{RESET}",
-        7: f"{CYAN}[ OSINT multi-fuente | Dig profundo | Cero tráfico al objetivo ]{RESET}",
-        9: f"{WHITE}\"Un ladrón de caballeros no deja huellas.\"{RESET}",
-    }
-    lines = []
-    for i, art in enumerate(HAT_ART):
-        color = YELLOW if i < HAT_ROWS else MAGENTA
-        if i == 4:  # cinta del sombrero
-            color = RED
-        text = side.get(i, "")
-        lines.append(f"{color}{art.ljust(ART_WIDTH)}{RESET}{text}")
+def supports_unicode_art() -> bool:
+    """Decide si la consola puede dibujar el arte Unicode (Braille y bloques)."""
+    if os.environ.get("ARSENE_ASCII"):
+        return False
+    if os.name == "nt" and not os.environ.get("WT_SESSION"):
+        return False  # la consola clásica de Windows no suele tener Braille
+    try:
+        "".join(EMBLEM_ART + WORDMARK).encode(sys.stdout.encoding or "ascii")
+    except (UnicodeEncodeError, LookupError):
+        return False
+    return True
+
+
+def banner_info(username: str) -> List[str]:
+    """Líneas informativas que acompañan al rótulo (máx. ~54 columnas)."""
+    rule = f"{YELLOW}{'─' * 50}{RESET}"
+    return [
+        f"{BOLD}{WHITE}─────────────  F   I   N   D   E   R  ────────────{RESET}",
+        "",
+        f"{BOLD}{YELLOW}{APP_TAGLINE}{RESET}  {WHITE}v{APP_VERSION}{RESET}",
+        rule,
+        f"{CYAN}◆{RESET} {len(ENGINES)} fuentes OSINT en paralelo",
+        f"{CYAN}◆{RESET} Dig profundo vía DNS-over-HTTPS",
+        f"{CYAN}◆{RESET} Cero tráfico directo al objetivo",
+        rule,
+        f"{GREEN}Bonsoir, {BOLD}{MAGENTA}{username}{RESET}{GREEN}. "
+        f"Hoy el botín son los subdominios.{RESET}",
+        f"{WHITE}\"Un ladrón de caballeros no deja huellas.\"{RESET}",
+    ]
+
+
+def get_banner(username: str, width: Optional[int] = None,
+               unicode_art: Optional[bool] = None) -> str:
+    """Genera la cabecera adaptada al ancho y a las capacidades de la terminal."""
+    if width is None:
+        width = shutil.get_terminal_size((110, 30)).columns
+    if unicode_art is None:
+        unicode_art = supports_unicode_art()
+
+    if not unicode_art or width < 54:
+        lines = []
+        if width >= 62:
+            lines += [f"{YELLOW}{row}{RESET}" for row in ASCII_ART]
+        else:
+            lines.append(f"{BOLD}{YELLOW}[ ARSENE FINDER ]{RESET}")
+        lines += ["", f"  {APP_TAGLINE} v{APP_VERSION}",
+                  f"  {GREEN}Bonsoir, {username}.{RESET}"]
+        return "\n" + "\n".join(lines) + "\n"
+
+    mark = []
+    for color, row in zip(GOLD, WORDMARK):
+        # letras en oro vivo; el contorno (sombra) en bronce oscuro
+        painted = re.sub(r"[╗╔╝╚═║]+",
+                         lambda m, c=color: f"\033[38;5;94m{m.group()}\033[38;5;{c}m", row)
+        mark.append(f"{BOLD}\033[38;5;{color}m{painted}{RESET}")
+    side = mark + banner_info(username)
+    emblem = [f"{WHITE}{row}{RESET}" for row in EMBLEM_ART]
+
+    if width >= EMBLEM_WIDTH + len(GAP) + 56:  # emblema y texto en paralelo
+        top = (len(emblem) - len(side)) // 2
+        side = [""] * top + side + [""] * (len(emblem) - len(side) - top)
+        lines = [f"{art}{GAP}{text}" for art, text in zip(emblem, side)]
+    elif width >= 66:  # apilado: emblema centrado sobre el texto
+        lines = ["    " + row for row in emblem] + [""] + side
+    else:  # ventana estrecha: solo el texto
+        lines = side[:9] + side[10:12]
     return "\n" + "\n".join(lines) + "\n"
 
 
