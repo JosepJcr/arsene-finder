@@ -157,8 +157,8 @@ def banner_info(username: str) -> List[str]:
         f"{CYAN}◆{RESET} Módulos activos solo con autorización",
         rule,
         f"{GREEN}Bonsoir, {BOLD}{MAGENTA}{username}{RESET}{GREEN}. "
-        f"Hoy el botín son los subdominios.{RESET}",
-        f"{WHITE}\"Un ladrón de caballeros no deja huellas.\"{RESET}",
+        f"404:Treasure not found.Just kidding,keep digging.{RESET}",
+        f"{WHITE}\"(i) A real thief leaves no trace.\"{RESET}",
     ]
 
 
