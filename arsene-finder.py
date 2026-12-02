@@ -156,8 +156,7 @@ def banner_info(username: str) -> List[str]:
         f"{CYAN}◆{RESET} Enumeración activa, wildcard y puertos",
         f"{CYAN}◆{RESET} Módulos activos solo con autorización",
         rule,
-        f"{GREEN}Bonsoir, {BOLD}{MAGENTA}{username}{RESET}{GREEN}. "
-        f"404:Treasure not found.Just kidding,keep digging.{RESET}",
+        f"{GREEN}Bonsoir, {BOLD}{MAGENTA}{username}{RESET}{GREEN}. ",
         f"{WHITE}\"(i) A real thief leaves no trace.\"{RESET}",
     ]
 
